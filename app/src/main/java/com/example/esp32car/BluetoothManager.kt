@@ -7,6 +7,7 @@ import android.bluetooth.BluetoothSocket
 import android.content.Context
 import android.content.pm.PackageManager
 import android.os.Build
+import android.util.Log
 import androidx.core.content.ContextCompat
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -25,17 +26,18 @@ class BluetoothManager(private val context: Context) {
     var isConnected: Boolean = false
         private set
 
-    // Verifica si el Bluetooth está disponible en el dispositivo
+    companion object {
+        private const val TAG = "BTManager"
+    }
+
     fun isBluetoothAvailable(): Boolean {
         return bluetoothAdapter != null
     }
 
-    // Verifica si el Bluetooth está habilitado
     fun isBluetoothEnabled(): Boolean {
         return bluetoothAdapter?.isEnabled == true
     }
 
-    // Verifica permisos de Bluetooth según la versión de Android
     fun hasBluetoothPermissions(): Boolean {
         return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
             ContextCompat.checkSelfPermission(
@@ -50,21 +52,21 @@ class BluetoothManager(private val context: Context) {
         }
     }
 
-    // Obtiene la lista de dispositivos Bluetooth emparejados
     @Suppress("MissingPermission")
     fun getPairedDevices(): List<BluetoothDevice> {
         if (!hasBluetoothPermissions()) return emptyList()
         return bluetoothAdapter?.bondedDevices?.toList() ?: emptyList()
     }
 
-    // Conecta a un dispositivo Bluetooth por su dirección MAC
     suspend fun connectToDevice(deviceAddress: String): Result<Unit> = withContext(Dispatchers.IO) {
         try {
+            Log.d(TAG, "Intentando conectar a: $deviceAddress")
+
             if (!hasBluetoothPermissions()) {
+                Log.e(TAG, "Sin permisos de Bluetooth")
                 return@withContext Result.failure(SecurityException("Permisos de Bluetooth no otorgados"))
             }
 
-            // Desconectar si ya hay una conexión activa
             disconnect()
 
             val device = bluetoothAdapter?.getRemoteDevice(deviceAddress)
@@ -73,49 +75,82 @@ class BluetoothManager(private val context: Context) {
             @Suppress("MissingPermission")
             bluetoothSocket = device.createRfcommSocketToServiceRecord(SPP_UUID)
 
-            // Cancelar descubrimiento antes de conectar
             @Suppress("MissingPermission")
             bluetoothAdapter?.cancelDiscovery()
 
+            Log.d(TAG, "🔌 Conectando socket...")
             @Suppress("MissingPermission")
             bluetoothSocket?.connect()
 
             outputStream = bluetoothSocket?.outputStream
             isConnected = true
 
+            Log.d(TAG, "CONECTADO - OutputStream: ${outputStream != null}")
+
+            // CAMBIO: Pequeño delay para asegurar estabilidad
+            kotlinx.coroutines.delay(100)
+
             Result.success(Unit)
         } catch (e: IOException) {
+            Log.e(TAG, "Error de conexión: ${e.message}")
             isConnected = false
             Result.failure(e)
         } catch (e: Exception) {
+            Log.e(TAG, "Error general: ${e.message}")
             isConnected = false
             Result.failure(e)
         }
     }
 
-    // Envía un comando al ESP32
     suspend fun sendCommand(command: Char): Result<Unit> = withContext(Dispatchers.IO) {
         try {
-            if (!isConnected || outputStream == null) {
+            Log.d(TAG, "Intentando enviar: '$command'")
+
+            if (!isConnected) {
+                Log.e(TAG, "No conectado")
                 return@withContext Result.failure(IOException("No hay conexión Bluetooth activa"))
             }
 
-            outputStream?.write(command.code)
-            outputStream?.flush()
+            val stream = outputStream
+            if (stream == null) {
+                Log.e(TAG, "OutputStream es NULL")
+                isConnected = false
+                return@withContext Result.failure(IOException("OutputStream es null"))
+            }
 
+            // CORRECCIÓN PRINCIPAL: Convertir Char a Byte correctamente
+            val byteToSend = command.code.toByte()
+            Log.d(TAG, "📤 Enviando: '$command' -> byte: $byteToSend (int: ${command.code})")
+
+            // Enviar el byte
+            stream.write(byteToSend.toInt())
+            stream.flush()
+
+            Log.d(TAG, "Comando enviado exitosamente")
             Result.success(Unit)
+
         } catch (e: IOException) {
+            Log.e(TAG, "IOException: ${e.message}")
+            e.printStackTrace()
+            isConnected = false
+            disconnect()
+            Result.failure(e)
+        } catch (e: Exception) {
+            Log.e(TAG, "Exception: ${e.message}")
+            e.printStackTrace()
             isConnected = false
             Result.failure(e)
         }
     }
 
-    // Desconecta el Bluetooth
     fun disconnect() {
         try {
+            Log.d(TAG, "🔌 Desconectando...")
             outputStream?.close()
             bluetoothSocket?.close()
+            Log.d(TAG, "Desconectado")
         } catch (e: IOException) {
+            Log.e(TAG, "Error al desconectar: ${e.message}")
             e.printStackTrace()
         } finally {
             outputStream = null

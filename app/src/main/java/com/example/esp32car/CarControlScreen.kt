@@ -1,6 +1,7 @@
 package com.example.esp32car
 
 import android.bluetooth.BluetoothDevice
+import android.util.Log
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
@@ -29,10 +30,6 @@ fun CarControlScreen(
     var showDeviceDialog by remember { mutableStateOf(false) }
     var statusMessage by remember { mutableStateOf("Desconectado") }
     var isLoading by remember { mutableStateOf(false) }
-
-    // Estados para tracking de botones presionados
-    var isButtonPressed by remember { mutableStateOf(false) }
-    var currentCommand by remember { mutableStateOf<Char?>(null) }
 
     // Actualizar estado de conexión
     LaunchedEffect(Unit) {
@@ -129,6 +126,10 @@ fun CarControlScreen(
             } else {
                 Button(
                     onClick = {
+                        // Enviar stop antes de desconectar
+                        scope.launch {
+                            bluetoothManager.sendCommand('s')
+                        }
                         bluetoothManager.disconnect()
                         isConnected = false
                         statusMessage = "Desconectado"
@@ -160,36 +161,10 @@ fun CarControlScreen(
                     icon = Icons.Default.ArrowUpward,
                     enabled = isConnected && !isLoading,
                     command = 'a',
-                    onPress = { command ->
-                        if (!isButtonPressed) {
-                            isButtonPressed = true
-                            currentCommand = command
-                            scope.launch {
-                                bluetoothManager.sendCommand(command).fold(
-                                    onSuccess = { statusMessage = "→ Avanzar" },
-                                    onFailure = {
-                                        statusMessage = "Error al enviar comando"
-                                        isConnected = false
-                                    }
-                                )
-                            }
-                        }
-                    },
-                    onRelease = {
-                        if (isButtonPressed) {
-                            isButtonPressed = false
-                            currentCommand = null
-                            scope.launch {
-                                bluetoothManager.sendCommand('s').fold(
-                                    onSuccess = { statusMessage = "⏹ Detenido" },
-                                    onFailure = {
-                                        statusMessage = "Error al enviar comando"
-                                        isConnected = false
-                                    }
-                                )
-                            }
-                        }
-                    }
+                    statusMessage = "→ Avanzar",
+                    bluetoothManager = bluetoothManager,
+                    onStatusChange = { statusMessage = it },
+                    onConnectionLost = { isConnected = false }
                 )
 
                 Row(
@@ -202,36 +177,10 @@ fun CarControlScreen(
                         icon = Icons.Default.ArrowBack,
                         enabled = isConnected && !isLoading,
                         command = 'i',
-                        onPress = { command ->
-                            if (!isButtonPressed) {
-                                isButtonPressed = true
-                                currentCommand = command
-                                scope.launch {
-                                    bluetoothManager.sendCommand(command).fold(
-                                        onSuccess = { statusMessage = "← Izquierda" },
-                                        onFailure = {
-                                            statusMessage = "Error al enviar comando"
-                                            isConnected = false
-                                        }
-                                    )
-                                }
-                            }
-                        },
-                        onRelease = {
-                            if (isButtonPressed) {
-                                isButtonPressed = false
-                                currentCommand = null
-                                scope.launch {
-                                    bluetoothManager.sendCommand('s').fold(
-                                        onSuccess = { statusMessage = "⏹ Detenido" },
-                                        onFailure = {
-                                            statusMessage = "Error al enviar comando"
-                                            isConnected = false
-                                        }
-                                    )
-                                }
-                            }
-                        },
+                        statusMessage = "← Izquierda",
+                        bluetoothManager = bluetoothManager,
+                        onStatusChange = { statusMessage = it },
+                        onConnectionLost = { isConnected = false },
                         modifier = Modifier.weight(1f)
                     )
 
@@ -241,36 +190,10 @@ fun CarControlScreen(
                         icon = Icons.Default.ArrowForward,
                         enabled = isConnected && !isLoading,
                         command = 'd',
-                        onPress = { command ->
-                            if (!isButtonPressed) {
-                                isButtonPressed = true
-                                currentCommand = command
-                                scope.launch {
-                                    bluetoothManager.sendCommand(command).fold(
-                                        onSuccess = { statusMessage = "→ Derecha" },
-                                        onFailure = {
-                                            statusMessage = "Error al enviar comando"
-                                            isConnected = false
-                                        }
-                                    )
-                                }
-                            }
-                        },
-                        onRelease = {
-                            if (isButtonPressed) {
-                                isButtonPressed = false
-                                currentCommand = null
-                                scope.launch {
-                                    bluetoothManager.sendCommand('s').fold(
-                                        onSuccess = { statusMessage = "⏹ Detenido" },
-                                        onFailure = {
-                                            statusMessage = "Error al enviar comando"
-                                            isConnected = false
-                                        }
-                                    )
-                                }
-                            }
-                        },
+                        statusMessage = "→ Derecha",
+                        bluetoothManager = bluetoothManager,
+                        onStatusChange = { statusMessage = it },
+                        onConnectionLost = { isConnected = false },
                         modifier = Modifier.weight(1f)
                     )
                 }
@@ -281,38 +204,57 @@ fun CarControlScreen(
                     icon = Icons.Default.ArrowDownward,
                     enabled = isConnected && !isLoading,
                     command = 'r',
-                    onPress = { command ->
-                        if (!isButtonPressed) {
-                            isButtonPressed = true
-                            currentCommand = command
-                            scope.launch {
-                                bluetoothManager.sendCommand(command).fold(
-                                    onSuccess = { statusMessage = "↓ Retroceder" },
-                                    onFailure = {
-                                        statusMessage = "Error al enviar comando"
-                                        isConnected = false
-                                    }
-                                )
-                            }
+                    statusMessage = "↓ Retroceder",
+                    bluetoothManager = bluetoothManager,
+                    onStatusChange = { statusMessage = it },
+                    onConnectionLost = { isConnected = false }
+                )
+
+                Spacer(modifier = Modifier.height(16.dp))
+
+                // Botón de STOP manual
+                Button(
+                    onClick = {
+                        scope.launch {
+                            bluetoothManager.sendCommand('s').fold(
+                                onSuccess = { statusMessage = "DETENIDO" },
+                                onFailure = {
+                                    statusMessage = "Error al enviar comando"
+                                    isConnected = false
+                                }
+                            )
                         }
                     },
-                    onRelease = {
-                        if (isButtonPressed) {
-                            isButtonPressed = false
-                            currentCommand = null
-                            scope.launch {
-                                bluetoothManager.sendCommand('s').fold(
-                                    onSuccess = { statusMessage = "⏹ Detenido" },
-                                    onFailure = {
-                                        statusMessage = "Error al enviar comando"
-                                        isConnected = false
-                                    }
-                                )
-                            }
-                        }
-                    }
-                )
+                    modifier = Modifier.fillMaxWidth(),
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = MaterialTheme.colorScheme.error
+                    )
+                ) {
+                    Icon(Icons.Default.Stop, contentDescription = null)
+                    Spacer(modifier = Modifier.width(8.dp))
+                    Text("DETENER")
+                }
             }
+            /*/ Botón de prueba simple (agregarlo temporalmente)
+            Button(
+                onClick = {
+                    scope.launch {
+                        Log.d("TEST", "Prueba: Enviando 'a'")
+                        bluetoothManager.sendCommand('a').fold(
+                            onSuccess = { Log.d("TEST", "Éxito") },
+                            onFailure = { Log.e("TEST", "Falló: ${it.message}") }
+                        )
+                        kotlinx.coroutines.delay(500)
+                        Log.d("TEST", "Prueba: Enviando 's'")
+                        bluetoothManager.sendCommand('s').fold(
+                            onSuccess = { Log.d("TEST", "Éxito") },
+                            onFailure = { Log.e("TEST", "Falló: ${it.message}") }
+                        )
+                    }
+                }
+            ) {
+                Text("PRUEBA: Enviar 'a' y 's'")
+            }*/
         }
     }
 
@@ -364,6 +306,9 @@ fun CarControlScreen(
             }
         )
     }
+
+
+
 }
 
 @Composable
@@ -372,46 +317,102 @@ fun PressableControlButton(
     icon: androidx.compose.ui.graphics.vector.ImageVector,
     enabled: Boolean,
     command: Char,
-    onPress: (Char) -> Unit,
-    onRelease: () -> Unit,
+    statusMessage: String,
+    bluetoothManager: BluetoothManager,
+    onStatusChange: (String) -> Unit,
+    onConnectionLost: () -> Unit,
     modifier: Modifier = Modifier
 ) {
-    Button(
-        onClick = { /* El onClick ya no se usa, manejamos con pointerInput */ },
-        enabled = enabled,
+    val scope = rememberCoroutineScope()
+    var isPressed by remember { mutableStateOf(false) }
+
+    // CAMBIO PRINCIPAL: Usar Surface/Card en lugar de Button
+    Surface(
         modifier = modifier
             .fillMaxWidth()
             .height(80.dp)
-            .pointerInput(enabled) {
+            .pointerInput(enabled, command) {
                 if (enabled) {
                     detectTapGestures(
                         onPress = {
-                            // Llamar cuando se presiona el botón
-                            onPress(command)
+                            Log.d("BTControl", "Botón $command presionado")
+                            isPressed = true
 
-                            // Esperar a que se suelte (tryAwaitRelease suspende hasta que se suelta)
-                            tryAwaitRelease()
+                            // Enviar comando de movimiento
+                            scope.launch {
+                                Log.d("BTControl", "Enviando comando: $command")
+                                bluetoothManager.sendCommand(command).fold(
+                                    onSuccess = {
+                                        Log.d("BTControl", "Comando $command enviado")
+                                        onStatusChange(statusMessage)
+                                    },
+                                    onFailure = { error ->
+                                        Log.e("BTControl", "Error enviando $command: ${error.message}")
+                                        onStatusChange("Error al enviar comando")
+                                        onConnectionLost()
+                                    }
+                                )
+                            }
 
-                            // Llamar cuando se suelta el botón
-                            onRelease()
+                            // Esperar a que se suelte
+                            val released = tryAwaitRelease()
+                            Log.d("BTControl", "Botón $command soltado: $released")
+
+                            // Enviar comando de stop
+                            scope.launch {
+                                Log.d("BTControl", "Enviando STOP")
+                                bluetoothManager.sendCommand('s').fold(
+                                    onSuccess = {
+                                        Log.d("BTControl", "STOP enviado")
+                                        onStatusChange("⏹ Detenido")
+                                    },
+                                    onFailure = { error ->
+                                        Log.e("BTControl", "Error enviando STOP: ${error.message}")
+                                        onStatusChange("Error al enviar comando")
+                                        onConnectionLost()
+                                    }
+                                )
+                            }
+
+                            isPressed = false
                         }
                     )
                 }
             },
-        colors = ButtonDefaults.buttonColors(
-            containerColor = MaterialTheme.colorScheme.primary
-        )
+        shape = MaterialTheme.shapes.medium,
+        color = if (!enabled) {
+            MaterialTheme.colorScheme.surfaceVariant
+        } else if (isPressed) {
+            MaterialTheme.colorScheme.tertiary
+        } else {
+            MaterialTheme.colorScheme.primary
+        },
+        contentColor = if (enabled) {
+            MaterialTheme.colorScheme.onPrimary
+        } else {
+            MaterialTheme.colorScheme.onSurfaceVariant
+        },
+        tonalElevation = if (isPressed) 8.dp else 2.dp
     ) {
-        Column(
-            horizontalAlignment = Alignment.CenterHorizontally
+        Box(
+            modifier = Modifier.fillMaxSize(),
+            contentAlignment = Alignment.Center
         ) {
-            Icon(
-                imageVector = icon,
-                contentDescription = null,
-                modifier = Modifier.size(32.dp)
-            )
-            Spacer(modifier = Modifier.height(4.dp))
-            Text(text)
+            Column(
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.Center
+            ) {
+                Icon(
+                    imageVector = icon,
+                    contentDescription = null,
+                    modifier = Modifier.size(32.dp)
+                )
+                Spacer(modifier = Modifier.height(4.dp))
+                Text(
+                    text = text,
+                    style = MaterialTheme.typography.labelLarge
+                )
+            }
         }
     }
 }
